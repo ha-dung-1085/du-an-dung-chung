@@ -474,7 +474,7 @@ def split_data_until_balanced(df, test_size=0.3, max_iter=50000):
 # 5. CHƯƠNG TRÌNH CHÍNH
 # ==============================================================================
 if __name__ == '__main__':
-  file_path = r'C:\Users\pc-008\Desktop\du-an-dung-chung\CHIA TẬP MẪU_FINAL\THU THẬP DỮ LIỆU_ĐỀ TÀI K DẠ DÀY_2024_FINAL - Bổ sung Benign.xlsx'
+  file_path = r'C:\Users\pc-008\Desktop\du-an-dung-chung\CHIA TẬP MẪU_FINAL\THU THẬP DỮ LIỆU_ĐỀ TÀI K DẠ DÀY_2024_FINAL.xlsx'
   df_raw = pd.read_excel(file_path, sheet_name='DS MẪU NC')
 
   df = df_raw.copy().reset_index(drop=True)

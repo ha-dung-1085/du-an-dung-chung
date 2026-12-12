@@ -36,11 +36,11 @@ INTEGER_ANALYTES = ['Chỉ số H', 'Chỉ số L', 'Chỉ số I']
 BIAS_LIMITS = {
     'AST': {
         'Pct': {'Optimal': 2.7, 'Desirable': 5.4, 'Minimum': 8.0},
-        'Abs': {'Optimal': 1.5, 'Desirable': 3.0, 'Minimum': 4.5}
+        'Abs': {'Optimal': None, 'Desirable': None, 'Minimum': None}
     },
     'Potassium (K+)': {
         'Pct': {'Optimal': 0.8, 'Desirable': 1.7, 'Minimum': 2.5},
-        'Abs': {'Optimal': 0.05, 'Desirable': 0.10, 'Minimum': 0.15}
+        'Abs': {'Optimal': 0.3, 'Desirable': 0.3, 'Minimum': 0.3}
     },
     'LDH': {
         'Pct': {'Optimal': 1.6, 'Desirable': 3.1, 'Minimum': 4.7},
@@ -407,7 +407,7 @@ for dataset_name, df_data in DATASETS.items():
         ppa = df_analyte[col_a].values
         ppb = df_analyte[col_b].values
 
-        diff_types = ['Abs'] if analyte in INTEGER_ANALYTES else ['Abs', 'Pct']
+        diff_types = ['Abs', 'Pct']
 
         for ref_info in REF_MODES:
             ref_code = ref_info['code']
@@ -452,7 +452,6 @@ for dataset_name, df_data in DATASETS.items():
 
                     v_x_ref = v_ppa if ref_code == 'PPA' else (v_ppa + v_ppb) / 2.0
                     
-                    # 🎯 SỬA TRỤC HOÀNH BIỂU ĐỒ KHÁC BIỆT: Bỏ tên chỉ số trước PPA/PPB
                     x_axis_label = "Phương pháp A (PPA)" if ref_code == 'PPA' else "Trung bình [PPA + PPB] / 2"
 
                     # --- 1. GHI NHẬN DANH SÁCH SỐ LẠC ---
@@ -519,23 +518,33 @@ for dataset_name, df_data in DATASETS.items():
                             levels = ['Optimal', 'Desirable', 'Minimum']
                             clsi_pb_evals = {}
 
+                            # 🛠️ CẬP NHẬT: Thực hiện đánh giá CLSI riêng biệt cho CẢ Độ lệch tuyệt đối VÀ Độ lệch tỷ lệ %
                             for lvl in levels:
-                                b_max_pct = BIAS_LIMITS.get(analyte, {}).get('Pct', {}).get(lvl, None)
+                                # 1. Đánh giá cho Độ lệch tuyệt đối (Abs)
                                 b_max_abs = BIAS_LIMITS.get(analyte, {}).get('Abs', {}).get(lvl, None)
-
-                                if b_max_pct is not None:
-                                    code, meaning = classify_clsi_bias(b_pct_pb, b_pct_ci_pb[0], b_pct_ci_pb[1], b_max_pct)
-                                    b_max_str = f"{fmt(b_max_pct)}%"
-                                elif b_max_abs is not None:
-                                    code, meaning = classify_clsi_bias(b_abs_pb, b_abs_ci_pb[0], b_abs_ci_pb[1], b_max_abs)
-                                    b_max_str = fmt(b_max_abs)
+                                if b_max_abs is not None:
+                                    code_abs, meaning_abs = classify_clsi_bias(b_abs_pb, b_abs_ci_pb[0], b_abs_ci_pb[1], b_max_abs)
+                                    b_max_abs_str = fmt(b_max_abs)
                                 else:
-                                    code, meaning = "N/A", "Không khai báo B_max"
-                                    b_max_str = "N/A"
+                                    code_abs, meaning_abs = "N/A", "Không khai báo B_max (Abs)"
+                                    b_max_abs_str = "N/A"
 
-                                clsi_pb_evals[f'B_max ({lvl})'] = b_max_str
-                                clsi_pb_evals[f'Phân loại ({lvl})'] = code
-                                clsi_pb_evals[f'Diễn giải ({lvl})'] = meaning
+                                # 2. Đánh giá cho Độ lệch tỷ lệ (Pct %)
+                                b_max_pct = BIAS_LIMITS.get(analyte, {}).get('Pct', {}).get(lvl, None)
+                                if b_max_pct is not None:
+                                    code_pct, meaning_pct = classify_clsi_bias(b_pct_pb, b_pct_ci_pb[0], b_pct_ci_pb[1], b_max_pct)
+                                    b_max_pct_str = f"{fmt(b_max_pct)}%"
+                                else:
+                                    code_pct, meaning_pct = "N/A", "Không khai báo B_max (Pct)"
+                                    b_max_pct_str = "N/A"
+
+                                clsi_pb_evals[f'Abs_Bmax_{lvl}'] = b_max_abs_str
+                                clsi_pb_evals[f'Abs_Code_{lvl}'] = code_abs
+                                clsi_pb_evals[f'Abs_Meaning_{lvl}'] = meaning_abs
+
+                                clsi_pb_evals[f'Pct_Bmax_{lvl}'] = b_max_pct_str
+                                clsi_pb_evals[f'Pct_Code_{lvl}'] = code_pct
+                                clsi_pb_evals[f'Pct_Meaning_{lvl}'] = meaning_pct
 
                             row_pred = {
                                 'Tập Dữ Liệu': ds_var_name,
@@ -549,10 +558,17 @@ for dataset_name, df_data in DATASETS.items():
                                 '95% CI Độ lệch Tỷ lệ (%)': f"[{fmt(b_pct_ci_pb[0])}%, {fmt(b_pct_ci_pb[1])}%]",
                             }
 
+                            # 🛠️ Ghi nhận các cột đánh giá riêng biệt vào sheet Excel kết quả
                             for lvl in levels:
-                                row_pred[f'Ngưỡng B_max ({lvl})'] = clsi_pb_evals[f'B_max ({lvl})']
-                                row_pred[f'Phân loại CLSI ({lvl})'] = clsi_pb_evals[f'Phân loại ({lvl})']
-                                row_pred[f'Diễn giải Lâm sàng ({lvl})'] = clsi_pb_evals[f'Diễn giải ({lvl})']
+                                # Đánh giá Độ lệch tuyệt đối
+                                row_pred[f'B_max Tuyệt đối ({lvl})'] = clsi_pb_evals[f'Abs_Bmax_{lvl}']
+                                row_pred[f'Phân loại Abs ({lvl})'] = clsi_pb_evals[f'Abs_Code_{lvl}']
+                                row_pred[f'Diễn giải Abs ({lvl})'] = clsi_pb_evals[f'Abs_Meaning_{lvl}']
+
+                                # Đánh giá Độ lệch tỷ lệ
+                                row_pred[f'B_max Tỷ lệ ({lvl})'] = clsi_pb_evals[f'Pct_Bmax_{lvl}']
+                                row_pred[f'Phân loại Pct ({lvl})'] = clsi_pb_evals[f'Pct_Code_{lvl}']
+                                row_pred[f'Diễn giải Pct ({lvl})'] = clsi_pb_evals[f'Pct_Meaning_{lvl}']
 
                             pb_prediction_results.append(row_pred)
 
@@ -630,7 +646,6 @@ for dataset_name, df_data in DATASETS.items():
                                 ha='left', va='center', zorder=6
                             )
 
-                        # 🎯 SỬA CÁC TRỤC VÀ TIÊU ĐỀ CHO PASSING-BABLOK
                         ax0.set_xlabel('Phương pháp A (PPA)', fontsize=10)
                         ax0.set_ylabel('Phương pháp B (PPB)', fontsize=10)
                         ax0.set_title(f'Passing-Bablok Regression - {analyte}', fontsize=11, fontweight='bold')
@@ -731,7 +746,6 @@ for dataset_name, df_data in DATASETS.items():
                         else:
                             y_label_str = "Khác biệt tỷ lệ % [(PPB-PPA)/(PPA+PPB)/2]"
 
-                    # 🎯 SỬA TIÊU ĐỀ BIỂU ĐỒ KHÁC BIỆT: Bỏ chú giải sau tên chỉ số
                     chart_title = f"Bland-Altman Plot ({'Tuyệt đối' if not is_pct else 'Tỷ lệ %'}) - {analyte}"
                     fig_out_path = os.path.join(OUTPUT_DIR, f"{file_suffix}_{analyte}.png")
 
@@ -814,9 +828,6 @@ with pd.ExcelWriter(excel_out, engine='openpyxl') as writer:
 
 print("="*70)
 print(f"🎉 CHƯƠNG TRÌNH ĐÃ HOÀN THÀNH!")
-print(f"📌 Đã cập nhật xong định dạng nhãn & tiêu đề:")
-print(f"   • Trục hoành Bland-Altman: 'Phương pháp A (PPA)' hoặc 'Trung bình [PPA + PPB] / 2'")
-print(f"   • Trục hoành/tung Passing-Bablok: 'Phương pháp A (PPA)', 'Phương pháp B (PPB)'")
-print(f"   • Tiêu đề biểu đồ: Rút gọn chỉ còn tên biểu đồ + tên chỉ số")
+print(f"📌 Đã cập nhật xong: Đánh giá CLSI (A-E) riêng biệt cho cả Độ lệch tuyệt đối và Độ lệch tỷ lệ % tại từng nồng độ Passing-Bablok.")
 print(f"📁 Kết quả Excel và Biểu đồ lưu tại thư mục: '{OUTPUT_DIR}'")
 print("="*70)
